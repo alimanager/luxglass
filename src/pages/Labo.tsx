@@ -1,13 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { detectFace } from '../lib/faceModel';
 import { analyzeSkin, computeMetrics, type FaceMetrics } from '../lib/faceMetrics';
-import { browContrast, featureIntensity } from '../lib/faceFeatures';
+import { browContrast, featureIntensity, irisColour } from '../lib/faceFeatures';
 import { checkQuality, faceLuma, type QualityIssue } from '../lib/captureQuality';
 import { probeLight } from '../lib/lightProbe';
 import { products, type Product } from '../lib/catalog';
 import { facePose } from '../three/faceAnchor';
 import { TryOnRenderer } from '../three/TryOnRenderer';
-import { SHAPE_INFO } from '../lib/recommendations';
+import { SHAPE_INFO, rankGlasses, type Profile } from '../lib/recommendations';
+
+/** neutral questionnaire for the bench: only the face changes between the two engines */
+const BENCH_PROFILE: Profile = { firstName: '', style: 'classique', budget: 'mid' };
+
+/** top 4 of each engine and how many frames they share */
+function compareEngines(m: FaceMetrics): string[] {
+  const top = (e: 'v1' | 'v2') => rankGlasses(m, BENCH_PROFILE, e).slice(0, 4).map((r) => r.product.name);
+  const a = top('v1');
+  const b = top('v2');
+  return [a.join(' | '), b.join(' | '), String(a.filter((x) => b.includes(x)).length)];
+}
 
 /**
  * Test bench (not linked from the site): drop a batch of face photos, real or generated,
@@ -84,6 +95,7 @@ export default function Labo() {
           if (row.metrics.features) {
             row.metrics.features.browContrast = browContrast(ctx, lm);
             row.metrics.features.intensity = featureIntensity(row.metrics.features, row.metrics.jawRatio);
+            row.metrics.features.iris = irisColour(ctx, lm);
           }
           r.setSize(canvas.width, canvas.height);
           r.setLight(probeLight(ctx, lm), 1);
@@ -102,7 +114,7 @@ export default function Labo() {
   };
 
   const csv = () => {
-    const head = 'fichier;attendu;forme;symetrie;proportions;ecart_pupillaire_mm;largeur_visage_mm;taille;longueur_largeur;machoire;front;menton;teint;sous_ton;sourcils_epaisseur;sourcils_ratio;sourcils_arc;sourcils_arc_ratio;sourcils_hauteur;yeux_inclinaison_deg;yeux_ecart;contraste_sourcils;intensite;alertes;ms;erreur';
+    const head = 'fichier;attendu;forme;symetrie;proportions;ecart_pupillaire_mm;largeur_visage_mm;taille;longueur_largeur;machoire;front;menton;teint;sous_ton;sourcils_epaisseur;sourcils_ratio;sourcils_arc;sourcils_arc_ratio;sourcils_hauteur;yeux_inclinaison_deg;yeux_ecart;contraste_sourcils;intensite;nez_longueur;nez_longueur_ratio;nez_largeur;nez_largeur_ratio;machoire_angle_deg;machoire_ligne;iris;top4_v1;top4_v2;communes_v1_v2;alertes;ms;erreur';
     const lines = rows.map((r) => {
       const m = r.metrics;
       return [
@@ -129,6 +141,14 @@ export default function Labo() {
         m?.features?.eyeSet ?? '',
         m?.features?.browContrast ?? '',
         m?.features?.intensity ?? '',
+        m?.features?.noseLength ?? '',
+        m?.features?.noseLengthRatio?.toFixed(3) ?? '',
+        m?.features?.noseWidth ?? '',
+        m?.features?.noseWidthRatio?.toFixed(3) ?? '',
+        m?.features?.jawAngleDeg?.toFixed(1) ?? '',
+        m?.features?.jawLine ?? '',
+        m?.features?.iris?.colour ?? '',
+        ...(m ? compareEngines(m) : ['', '', '']),
         r.issues.join(','),
         r.ms,
         r.error ?? '',
@@ -203,6 +223,16 @@ export default function Labo() {
                   EP {r.metrics.pupillaryDistanceMm.toFixed(0)} mm, {r.metrics.faceWidthMm.toFixed(0)} mm
                 </span>
               )}
+              {r.metrics && (() => {
+                const [v1, v2, same] = compareEngines(r.metrics);
+                return (
+                  <span className="block mt-1 text-graphite">
+                    v1 : {v1}
+                    <br />
+                    v2 : {v2} ({same}/4 en commun)
+                  </span>
+                );
+              })()}
               {r.issues.length > 0 && <span className="block text-shell">{r.issues.join(', ')}</span>}
             </figcaption>
           </figure>

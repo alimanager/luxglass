@@ -5,7 +5,7 @@ import type { Point } from '../lib/faceModel';
  * millimetre measurements of an average adult (1 px = `pxPerMm` mm⁻¹).
  * Only the landmarks used by the app are placed; the rest sit on the nose.
  */
-export function syntheticFace(opts: { pxPerMm?: number; cx?: number; cy?: number; faceWidth?: number; faceLength?: number; jaw?: number; browThick?: number; browArch?: number; eyeTilt?: number } = {}): Point[] {
+export function syntheticFace(opts: { pxPerMm?: number; cx?: number; cy?: number; faceWidth?: number; faceLength?: number; jaw?: number; browThick?: number; browArch?: number; eyeTilt?: number; alar?: number } = {}): Point[] {
   const s = opts.pxPerMm ?? 4;
   const cx = opts.cx ?? 640;
   const cy = opts.cy ?? 480;
@@ -39,6 +39,8 @@ export function syntheticFace(opts: { pxPerMm?: number; cx?: number; cy?: number
   pair(107, 336, 14, -16, 0);
   pair(61, 291, 24, 66, -4);
   pair(129, 358, 15, 42, -12);
+  // wings of the nose, alar width in mm (inner eye corners are 32 mm apart)
+  pair(98, 327, (opts.alar ?? 32) / 2, 44, -10);
   pair(50, 280, 42, 28, 8);
   pair(148, 377, 18, 88, 2);
   // eyebrows: thickness and arch in mm, eye tilt in degrees (outer corner higher when > 0)

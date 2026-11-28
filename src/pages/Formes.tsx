@@ -73,9 +73,9 @@ export default function Formes() {
       return next;
     });
 
-  const forMe = useMemo(() => (analysis ? matchFace(analysis.metrics).slice(0, 6) : []), [analysis]);
+  const forMe = useMemo(() => (analysis ? matchFace(analysis.metrics, GABARITS, analysis.profile).slice(0, 6) : []), [analysis]);
   const scores = useMemo(
-    () => (analysis ? new Map(matchFace(analysis.metrics).map((m) => [m.gabarit.id, m.score])) : null),
+    () => (analysis ? new Map(matchFace(analysis.metrics, GABARITS, analysis.profile).map((m) => [m.gabarit.id, m.score])) : null),
     [analysis]
   );
   const list = useMemo(() => {

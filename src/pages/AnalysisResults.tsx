@@ -9,11 +9,13 @@ import { priceLabel } from '../lib/catalog';
 
 export default function AnalysisResults() {
   const location = useLocation();
+  // ?moteur=v1 shows the version 1 engine, to compare with the default one
+  const engine = new URLSearchParams(location.search).get('moteur') === 'v1' ? 'v1' : 'v2';
   const result: AnalysisResult | null = (location.state as { result?: AnalysisResult } | null)?.result ?? loadAnalysis();
   const [showMesh, setShowMesh] = useState(false);
   const picks = useMemo(
-    () => (result ? rankGlasses(result.metrics, result.profile).slice(0, 4) : []),
-    [result]
+    () => (result ? rankGlasses(result.metrics, result.profile, engine).slice(0, 4) : []),
+    [result, engine]
   );
 
   if (!result) {
@@ -133,7 +135,11 @@ export default function AnalysisResults() {
           <Section title="Tes traits">
             <ul className="space-y-2">
               <li>Sourcils {FEATURE_LABELS.browThickness[m.features.browThickness]}, {FEATURE_LABELS.browArch[m.features.browArch]}, {FEATURE_LABELS.browGap[m.features.browGap]}.</li>
-              <li>Yeux {FEATURE_LABELS.eyeSet[m.features.eyeSet]}, {FEATURE_LABELS.eyeSlant[m.features.eyeSlant]}.</li>
+              <li>Yeux {FEATURE_LABELS.eyeSet[m.features.eyeSet]}, {FEATURE_LABELS.eyeSlant[m.features.eyeSlant]}{m.features.iris ? `, ${m.features.iris.colour}` : ''}.</li>
+              {m.features.noseLength && m.features.noseWidth && (
+                <li>Nez {FEATURE_LABELS.noseLength[m.features.noseLength]} et {FEATURE_LABELS.noseWidth[m.features.noseWidth]}.</li>
+              )}
+              {m.features.jawLine && <li>Mâchoire {FEATURE_LABELS.jawLine[m.features.jawLine]}.</li>}
               <li>Traits {m.features.intensity > 0.6 ? 'marqués' : m.features.intensity < 0.35 ? 'délicats' : 'équilibrés'} : les montures sont choisies avec la présence qui va avec.</li>
             </ul>
           </Section>

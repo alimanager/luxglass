@@ -9,8 +9,8 @@ import { buildResult } from '../lib/buildResult';
 import { saveAnalysis, type AnalysisResult } from '../lib/analysisStore';
 import type { Profile } from '../lib/recommendations';
 
-type Step = 'intro' | 'name' | 'style' | 'budget' | 'capture' | 'analyzing';
-const ORDER: Step[] = ['intro', 'name', 'style', 'budget', 'capture', 'analyzing'];
+type Step = 'intro' | 'name' | 'usage' | 'style' | 'mood' | 'colour' | 'correction' | 'budget' | 'capture' | 'analyzing';
+const ORDER: Step[] = ['intro', 'name', 'usage', 'style', 'mood', 'colour', 'correction', 'budget', 'capture', 'analyzing'];
 
 const TryOn: React.FC = () => {
   const navigate = useNavigate();
@@ -101,8 +101,30 @@ const TryOn: React.FC = () => {
           </Question>
         )}
 
+        {step === 'usage' && (
+          <Question title="Ces lunettes, c’est pour…">
+            {(
+              [
+                ['vue', 'Voir', 'Des lunettes de vue, à porter tous les jours'],
+                ['soleil', 'Le soleil', 'Des solaires'],
+                ['lecture', 'Lire', 'Des lunettes de lecture, pour de près'],
+              ] as const
+            ).map(([value, title, subtitle]) => (
+              <OptionCard
+                key={value}
+                title={title}
+                subtitle={subtitle || undefined}
+                selected={profile.usage === value}
+                onClick={() => {
+                  setProfile({ ...profile, usage: value });
+                  window.setTimeout(next, 180);
+                }}
+              />
+            ))}
+          </Question>
+        )}
         {step === 'style' && (
-          <Question title="Quel style tu recherches ?" subtitle="On l’utilise pour classer tes recommandations.">
+          <Question title="Quelle présence pour ta monture ?" subtitle="On l’utilise pour classer tes recommandations.">
             {(
               [
                 ['discret', 'Discret', 'Fin, léger, qui se fait oublier'],
@@ -124,6 +146,79 @@ const TryOn: React.FC = () => {
           </Question>
         )}
 
+        {step === 'mood' && (
+          <Question title="Quelle impression veux-tu donner ?">
+            {(
+              [
+                ['confiant', 'Confiant', 'Du caractère, des lignes nettes'],
+                ['créatif', 'Créatif', 'Une forme qu’on ne voit pas partout'],
+                ['intellectuel', 'Intellectuel', 'Des ronds, du fin, de l’histoire'],
+                ['professionnel', 'Professionnel', 'Sobre et sérieux'],
+                ['glamour', 'Glamour', 'Des coins relevés, du volume'],
+                ['décontracté', 'Décontracté', 'Naturel, sans effort'],
+              ] as const
+            ).map(([value, title, subtitle]) => (
+              <OptionCard
+                key={value}
+                title={title}
+                subtitle={subtitle || undefined}
+                selected={profile.mood === value}
+                onClick={() => {
+                  setProfile({ ...profile, mood: value });
+                  window.setTimeout(next, 180);
+                }}
+              />
+            ))}
+          </Question>
+        )}
+
+        {step === 'colour' && (
+          <Question title="Et la couleur ?">
+            {(
+              [
+                ['neutre', 'Plutôt neutre', 'Noir, écaille, métal'],
+                ['couleur', 'J’ose la couleur', 'Bleu, bordeaux, vert, transparent coloré'],
+              ] as const
+            ).map(([value, title, subtitle]) => (
+              <OptionCard
+                key={value}
+                title={title}
+                subtitle={subtitle || undefined}
+                selected={profile.colour === value}
+                onClick={() => {
+                  setProfile({ ...profile, colour: value });
+                  window.setTimeout(next, 180);
+                }}
+              />
+            ))}
+          </Question>
+        )}
+
+        {step === 'correction' && (
+          <Question title="Ta correction est plutôt…" subtitle="Une simple fourchette, pour éviter les montures où un verre épais se verrait.">
+            {(
+              [
+                ['aucune', 'Aucune', 'Pas de correction, ou des solaires'],
+                ['faible', 'Faible', 'Moins de 2 dioptries'],
+                ['moyenne', 'Moyenne', 'De 2 à 4,5 dioptries'],
+                ['forte', 'Forte', 'Plus de 4,5 dioptries : des verres plus épais'],
+                ['inconnue', 'Je ne sais pas', ''],
+              ] as const
+            ).map(([value, title, subtitle]) => (
+              <OptionCard
+                key={value}
+                title={title}
+                subtitle={subtitle || undefined}
+                selected={profile.correction === value}
+                onClick={() => {
+                  setProfile({ ...profile, correction: value });
+                  window.setTimeout(next, 180);
+                }}
+              />
+            ))}
+            <p className="text-sm text-graphite mt-2">Cette réponse reste dans ton navigateur le temps de ta visite : elle n’est jamais envoyée.</p>
+          </Question>
+        )}
         {step === 'budget' && (
           <Question title="Ton budget pour une monture ?">
             {(

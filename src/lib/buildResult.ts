@@ -1,6 +1,6 @@
 import type { Capture } from '../components/analysis/CaptureStep';
 import { averageLandmarks, analyzeSkin, computeMetrics } from './faceMetrics';
-import { browContrast, featureIntensity } from './faceFeatures';
+import { browContrast, featureIntensity, irisColour } from './faceFeatures';
 import type { AnalysisResult } from './analysisStore';
 import type { Profile } from './recommendations';
 
@@ -17,6 +17,7 @@ export function buildResult(capture: Capture, profile: Profile): AnalysisResult 
     try {
       metrics.features.browContrast = browContrast(src.getContext('2d', { willReadFrequently: true })!, p);
       metrics.features.intensity = featureIntensity(metrics.features, metrics.jawRatio);
+      metrics.features.iris = irisColour(src.getContext('2d', { willReadFrequently: true })!, p);
     } catch {
       // out-of-canvas sample: keep the landmark-only value
     }

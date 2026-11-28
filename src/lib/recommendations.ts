@@ -1,12 +1,24 @@
 import { products as catalog, type Product } from './catalog';
 import { scoreFit, type Fit } from './fit';
+import { scoreFitV2, type Engine } from './fitV2';
 import type { Glasses } from '../types/glasses';
 import type { FaceMetrics, FaceShape, SkinTone } from './faceMetrics';
 
 export interface Profile {
   firstName: string;
+  /** how much the frame may show: discreet, classic, bold */
   style: 'discret' | 'classique' | 'affirme';
   budget: 'low' | 'mid' | 'high';
+  // ---- version 2 questionnaire (absent from older reports)
+  usage?: 'vue' | 'soleil' | 'lecture';
+  /** the impression the person wants to give */
+  mood?: 'confiant' | 'créatif' | 'intellectuel' | 'professionnel' | 'glamour' | 'décontracté';
+  colour?: 'neutre' | 'couleur';
+  /**
+   * Strength of the correction, as a range only. Health data: it stays in this browser for the
+   * session, is never sent to a server and never stored with feedback.
+   */
+  correction?: 'aucune' | 'faible' | 'moyenne' | 'forte' | 'inconnue';
 }
 
 export const SHAPE_INFO: Record<FaceShape, { label: string; summary: string; tips: string[]; styles: string[]; avoid: string }> = {
@@ -64,15 +76,19 @@ export interface Ranked {
   fit: Fit;
 }
 
+/** engine in use by default; v1 stays available for comparison (?moteur=v1, /labo) */
+export const DEFAULT_ENGINE: Engine = 'v2';
+
 /** Every sellable frame with its fit score for this face, best first. */
-export function rankGlasses(m: FaceMetrics, profile: Profile): Ranked[] {
+export function rankGlasses(m: FaceMetrics, profile: Profile, engine: Engine = DEFAULT_ENGINE): Ranked[] {
   const styles = SHAPE_INFO[m.shape].styles;
   const pref = STYLE_PREFERENCE[profile.style];
   const [lo, hi] = BUDGET[profile.budget];
   return catalog
     .filter((g) => !g.demo)
     .map((product) => {
-      const fit = scoreFit(m, { spec: product.spec, color: product.color, price: product.price });
+      const input = { spec: product.spec, color: product.color, price: product.price, style: product.style };
+      const fit = engine === 'v2' ? scoreFitV2(m, input, profile) : scoreFit(m, input);
       const reasons = [...fit.reasons];
       const rank = styles.indexOf(product.style);
       let bonus = rank >= 0 ? 6 - Math.min(rank, 6) : 0;

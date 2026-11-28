@@ -24,7 +24,22 @@ export interface FaceFeatures {
   browContrast?: number;
   /** 0–1 overall strength of the features: heavy brows, strong jaw, contrast */
   intensity: number;
+
+  // ---- version 2 (absent from reports made before it)
+  /** nasion to subnasale / face length (hairline to chin) */
+  noseLengthRatio?: number;
+  noseLength?: 'court' | 'moyen' | 'long';
+  /** width of the nostrils' wings / distance between the inner eye corners (≈ 1 by the rule of fifths) */
+  noseWidthRatio?: number;
+  noseWidth?: 'fin' | 'moyen' | 'large';
+  /** angle at the corner of the jaw, degrees: small = angular, large = soft */
+  jawAngleDeg?: number;
+  jawLine?: 'anguleuse' | 'equilibree' | 'douce';
+  /** iris colour, sampled from the pixels */
+  iris?: { L: number; a: number; b: number; colour: IrisColour };
 }
+
+export type IrisColour = 'brun foncé' | 'marron' | 'noisette' | 'vert' | 'bleu ou gris';
 
 // brow landmarks, tail (outer) → head (inner)
 const BROW = {
@@ -91,7 +106,85 @@ export function computeFeatures(p: Point[], extra: { eyeSpacingRatio: number; ja
     intensity: 0,
   };
   f.intensity = featureIntensity(f, extra.jawRatio);
+  Object.assign(f, noseAndJaw(p));
   return f;
+}
+
+const angleAt = (a: Point, o: Point, b: Point) => {
+  const v1 = [a.x - o.x, a.y - o.y];
+  const v2 = [b.x - o.x, b.y - o.y];
+  const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1]) || 1);
+  return (Math.acos(clamp(cos, -1, 1)) * 180) / Math.PI;
+};
+
+/**
+ * Version 2 measurements from landmarks only. Provisional thresholds, to calibrate on real faces
+ * in /labo: nose ≈ a third of the face; alar width ≈ inner-canthal distance; jaw corner 115–140°.
+ */
+export function noseAndJaw(p: Point[]): Pick<FaceFeatures, 'noseLengthRatio' | 'noseLength' | 'noseWidthRatio' | 'noseWidth' | 'jawAngleDeg' | 'jawLine'> {
+  const faceLength = d(p[10], p[152]);
+  const noseLengthRatio = faceLength > 1e-6 ? d(p[168], p[2]) / faceLength : 0;
+  const canthal = d(p[133], p[362]);
+  const noseWidthRatio = canthal > 1e-6 ? d(p[98], p[327]) / canthal : 0;
+  // corner of the jaw (172 / 397) between the side of the face at cheek level and the chin
+  const jawAngleDeg = (angleAt(p[234], p[172], p[152]) + angleAt(p[454], p[397], p[152])) / 2;
+  return {
+    noseLengthRatio,
+    noseLength: noseLengthRatio < 0.3 ? 'court' : noseLengthRatio > 0.37 ? 'long' : 'moyen',
+    noseWidthRatio,
+    noseWidth: noseWidthRatio < 0.9 ? 'fin' : noseWidthRatio > 1.12 ? 'large' : 'moyen',
+    jawAngleDeg,
+    jawLine: jawAngleDeg < 124 ? 'anguleuse' : jawAngleDeg > 136 ? 'douce' : 'equilibree',
+  };
+}
+
+/** Iris colour from a ring between pupil and limbus, both eyes; highlights and lashes are skipped. */
+export function irisColour(ctx: CanvasRenderingContext2D, p: Point[]): FaceFeatures['iris'] {
+  const samples: [number, number, number][] = [];
+  for (const [c, edge] of [[468, 469], [473, 474]] as const) {
+    const r = d(p[c], p[edge]);
+    if (r < 2) continue;
+    for (let k = 0; k < 16; k++) {
+      const t = (k / 16) * Math.PI * 2;
+      // lower half of the iris, where the eyelid and the light reflections are least
+      if (Math.sin(t) < -0.2) continue;
+      const x = Math.round(p[c].x + Math.cos(t) * r * 0.62);
+      const y = Math.round(p[c].y + Math.sin(t) * r * 0.62);
+      const px = ctx.getImageData(x, y, 1, 1).data;
+      const lum = 0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2];
+      if (lum > 200 || lum < 8) continue;
+      samples.push([px[0], px[1], px[2]]);
+    }
+  }
+  if (samples.length < 4) return undefined;
+  const avg = [0, 1, 2].map((i) => samples.reduce((s, q) => s + q[i], 0) / samples.length) as [number, number, number];
+  const [L, a, b] = rgbToLab(...avg);
+  return { L: Math.round(L), a: Math.round(a), b: Math.round(b), colour: classifyIris(L, a, b) };
+}
+
+export function classifyIris(L: number, a: number, b: number): IrisColour {
+  const chroma = Math.hypot(a, b);
+  const hue = (Math.atan2(b, a) * 180) / Math.PI;
+  if (b < 2 || (chroma < 8 && L > 45)) return 'bleu ou gris';
+  if (hue > 95 && chroma > 8) return 'vert';
+  if (L < 32) return 'brun foncé';
+  if (L > 45 && hue > 70) return 'noisette';
+  return 'marron';
+}
+
+function rgbToLab(r: number, g: number, b: number): [number, number, number] {
+  const lin = (c: number) => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  const R = lin(r);
+  const G = lin(g);
+  const B = lin(b);
+  const X = (R * 0.4124 + G * 0.3576 + B * 0.1805) / 0.95047;
+  const Y = R * 0.2126 + G * 0.7152 + B * 0.0722;
+  const Z = (R * 0.0193 + G * 0.1192 + B * 0.9505) / 1.08883;
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
 }
 
 /** 0 = delicate features, 1 = strong features. Decides how much presence a frame should have. */
@@ -131,4 +224,7 @@ export const FEATURE_LABELS = {
   browGap: { low: 'bas sur les yeux', average: 'à bonne hauteur', high: 'haut perchés' },
   eyeSlant: { down: 'tombants', neutral: 'droits', up: 'relevés vers les tempes' },
   eyeSet: { close: 'rapprochés', average: 'écartés normalement', wide: 'écartés' },
+  noseLength: { court: 'court', moyen: 'de longueur moyenne', long: 'long' },
+  noseWidth: { fin: 'fin', moyen: 'de largeur moyenne', large: 'large' },
+  jawLine: { anguleuse: 'anguleuse', equilibree: 'équilibrée', douce: 'douce' },
 } as const;
